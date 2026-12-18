@@ -38,10 +38,13 @@ api-collector main에 박히는 포인터는 **Fin-BE main에 머지된 커밋**
 ## 수집 워크플로 (`.github/workflows/collect.yml`, `calendar.yml`)
 
 수집 배치는 서버가 아니라 GitHub Actions 러너에서 돈다(서버 e2-micro에는 Chromium을 띄울 여유가 없음).
-두 워크플로 모두 `_collect.yml`을 호출하고, `source` 입력이 `COLLECTOR_SOURCE`(collector.source)가 된다.
+배치 잡은 둘이다: 상품 수집 `financialProductSyncJob`(소스는 `collector.source`, 기본 `ALL`)과
+B1 캘린더 `calendarSyncJob`(정책상품 회차, 온통청년 청년정책). 잡이 둘이라 실행할 잡을 `spring.batch.job.name`으로
+골라야 한다(dev 프로파일 기본값은 상품 잡, 워크플로는 `SPRING_BATCH_JOB_NAME`으로 지정).
+두 워크플로 모두 `_collect.yml`을 호출한다.
 
-- `collect.yml`(`ALL`): LLM API 비용 때문에 약 2주 간격(매월 2·16일 04:00 KST). 그 사이에는 Actions에서 수동 실행(`workflow_dispatch`).
-- `calendar.yml`(`CALENDAR`): B1 캘린더(정책상품 회차, 온통청년 청년정책)만 매일 05:17 KST. B2 알림 메일(09:00 KST) 전에 끝내야 한다. LLM·Chromium을 쓰지 않는다.
+- `collect.yml`: 상품 잡 다음에 캘린더 잡을 돌린다. 정책상품 회차는 상품 테이블의 상품에 붙어서 상품 수집 뒤라야 새 정책상품의 회차가 채워진다(예약 실행은 몇 시간씩 밀려 `calendar.yml`과의 순서를 일정에 맡길 수 없다). LLM API 비용 때문에 약 2주 간격(매월 2·16일 04:00 KST). 그 사이에는 Actions에서 수동 실행(`workflow_dispatch`). 정책상품을 추가했으면 수동 실행해야 회차까지 바로 들어간다.
+- `calendar.yml`(`calendar_only: true`): 캘린더 잡만 매일 05:17 KST. B2 알림 메일(09:00 KST) 전에 끝내야 한다. LLM·Chromium을 쓰지 않는다.
 - `main` → dev DB, `release` → 운영 DB. 운영은 레포 변수 `PROD_ENABLED=true`일 때만 돈다.
 - 수집 전에 같은 브랜치로 `ci.yml`(테스트)을 돌리고, 통과해야 수집한다.
 - 서버 접속: GCP OIDC 인증 → IAP SSH 포트 포워딩으로 서버 Postgres(`127.0.0.1:5678`)에 붙는다. 서버 구성과 GCP 설정은 Fin-BE `docs/implementation/deployment.md`.
