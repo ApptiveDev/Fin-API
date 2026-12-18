@@ -1,12 +1,13 @@
 name: Calendar
 
-# B1 캘린더 데이터(정책상품 회차, 온통청년 청년정책)만 매일 갱신한다(COLLECTOR_SOURCE=CALENDAR).
+# B1 캘린더 데이터(정책상품 회차, 온통청년 청년정책)만 매일 갱신한다(calendarSyncJob).
 # PRD: 하루 1회 이상 수집하고 B2 알림 메일(09:00 KST) 발송 전에 끝낸다.
 # LLM·은행 스크래핑을 쓰지 않아 매일 돌려도 API 비용이 없다. 설정은 CLAUDE.md의 "수집 워크플로" 참고.
 on:
   schedule:
     # 20:17 UTC = 05:17 KST. 정각은 Actions 스케줄이 몰려 늦게 시작하는 일이 많아 피한다.
-    # 2주 수집(collect.yml, 04:00 KST)과 겹치면 collect-<env> 동시 실행 그룹에서 그 뒤에 돈다.
+    # 2주 수집(collect.yml)과 겹치면 collect-<env> 동시 실행 그룹에서 순서대로 돈다. 2주 수집은 상품 잡 뒤에
+    # 캘린더 잡을 직접 돌리므로, 새 정책상품의 회차가 이 워크플로를 기다리지 않는다.
     - cron: "17 20 * * *"
   workflow_dispatch:
     inputs:
@@ -30,7 +31,7 @@ jobs:
     with:
       environment: dev
       ref: main
-      source: CALENDAR
+      calendar_only: true
 
   prod:
     if: vars.PROD_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.environment == 'prod')
@@ -42,4 +43,4 @@ jobs:
     with:
       environment: prod
       ref: release
-      source: CALENDAR
+      calendar_only: true

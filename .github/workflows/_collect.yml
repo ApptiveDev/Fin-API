@@ -11,10 +11,10 @@ on:
         description: "수집에 쓸 브랜치"
         type: string
         required: true
-      source:
-        description: "수집 소스(collector.source). ALL / CALENDAR 등"
-        type: string
-        default: ALL
+      calendar_only:
+        description: "true면 캘린더 잡(calendarSyncJob)만 돌린다. false면 상품 잡 다음에 캘린더 잡을 돌린다."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       ref: ${{ inputs.ref }}
 
   collect:
-    name: Collect ${{ inputs.source }} into ${{ inputs.environment }}
+    name: Collect ${{ inputs.calendar_only && 'calendar' || 'products + calendar' }} into ${{ inputs.environment }}
     needs: ci
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
@@ -57,8 +57,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Install Chromium for bank URL scraping
-        # 캘린더 수집은 은행 URL 스크래핑을 하지 않는다.
-        if: inputs.source != 'CALENDAR'
+        # 캘린더 잡은 은행 URL 스크래핑을 하지 않는다.
+        if: ${{ !inputs.calendar_only }}
         run: |
           bash ./gradlew playwrightInstall
           npx -y playwright@1.61.0 install-deps chromium
@@ -74,6 +74,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Open DB tunnel
+        id: tunnel
         # 서버 Postgres는 127.0.0.1:5678에만 열려 있다. IAP SSH 포트 포워딩으로 러너 15432에 연결한다.
         run: |
           gcloud compute ssh "$GCE_INSTANCE" --zone "$GCE_ZONE" --tunnel-through-iap --quiet \
@@ -86,15 +87,28 @@ jobs:
           echo "DB tunnel did not open" >&2
           exit 1
 
-      - name: Run collector
+      # 배치가 FAILED면 0이 아닌 코드로 끝나 그 단계가 실패한다(ApiCollectorApplication.main).
+      - name: Run product collector
+        if: ${{ !inputs.calendar_only }}
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/database
           SPRING_DATASOURCE_USERNAME: user
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          COLLECTOR_SOURCE: ${{ inputs.source }}
+          SPRING_BATCH_JOB_NAME: financialProductSyncJob
           FSS_API_KEY: ${{ secrets.FSS_API_KEY }}
           ONTONG_YOUTH_API_KEY: ${{ secrets.ONTONG_YOUTH_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           LLM_ENABLED: "true"
-        # 배치가 FAILED면 0이 아닌 코드로 끝나 이 단계가 실패한다(ApiCollectorApplication.main).
+        run: bash ./gradlew bootRun
+
+      # 정책상품 회차는 상품 테이블의 상품에 붙으므로 상품 잡 뒤에 돌린다. 예약 실행은 몇 시간씩 밀려서
+      # calendar.yml과의 순서를 일정에 맡길 수 없다. 상품 잡이 실패해도(KFB 스크래핑 등) 캘린더는 갱신한다.
+      - name: Run calendar collector
+        if: ${{ !cancelled() && steps.tunnel.outcome == 'success' }}
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/database
+          SPRING_DATASOURCE_USERNAME: user
+          SPRING_DATASOURCE_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SPRING_BATCH_JOB_NAME: calendarSyncJob
+          ONTONG_YOUTH_API_KEY: ${{ secrets.ONTONG_YOUTH_API_KEY }}
         run: bash ./gradlew bootRun
