@@ -122,6 +122,32 @@ public class LlmEnrichmentMerger {
         return List.copyOf(result);
     }
 
+    private record MaxRateRange(Long min, Long max) {
+    }
+
+    // LLM은 잔액 구간표에서 금리가 가장 높은 구간을 자주 잘못 고르거나 비워 둔다(365파킹통장, 씨드모아 통장).
+    // 공시에서 구간표를 읽을 수 있으면 LLM 범위가 그 구간 안에 있을 때만 받고, 아니면 구간으로 바꾼다.
+    // 우대금리가 구간의 일부에만 붙어 LLM 범위가 더 좁은 상품(BNK파킹통장)이 있어 항상 덮어쓰지는 않는다.
+    private MaxRateRange maxRateRange(
+            ProductPropertyDraft property, LlmProductEnrichment enrichment, Set<Long> writtenAmounts, String content
+    ) {
+        MaxRateRange llmRange = isPlausibleLlmRange(property, enrichment, writtenAmounts)
+                ? new MaxRateRange(enrichment.maxRateApplicableMinAmount(), enrichment.maxRateApplicableMaxAmount())
+                : new MaxRateRange(null, null);
+        boolean hasSingleRate = property.baseRate() != null && property.maxRate() != null
+                && property.baseRate().compareTo(property.maxRate()) == 0;
+        if (hasSingleRate) {
+            return llmRange;
+        }
+        return BalanceTier.highest(content, property.maxRate())
+                .filter(tier -> llmRange.min() == null && llmRange.max() == null || !tier.contains(llmRange.min(), llmRange.max()))
+                .map(tier -> {
+                    log.info("Replacing LLM max-rate range with highest balance tier. llm={}, tier={}", llmRange, tier);
+                    return new MaxRateRange(tier.min() == 0 ? null : tier.min(), tier.max());
+                })
+                .orElse(llmRange);
+    }
+
     // KFB 실측에서 LLM이 공시의 "50만원"을 500만으로 옮기거나(자릿수 오류), 구간이 없는 단일 금리 상품의
     // 예치 한도를 최고금리 적용 범위로 넣는 일이 있었다. 아래 중 하나라도 해당하면 LLM 범위를 버린다.
     // (1) 경계 금액이 공시 본문에 금액으로 적혀 있지 않다. (2) 기본금리와 최고금리가 같다(구간이 없다).
@@ -177,8 +203,11 @@ public class LlmEnrichmentMerger {
     }
 
     private static long amountOf(Matcher amountMatcher) {
-        long number = Long.parseLong(amountMatcher.group(1).replace(",", ""));
-        String unit = amountMatcher.group(2);
+        return amountOf(amountMatcher.group(1), amountMatcher.group(2));
+    }
+
+    static long amountOf(String digits, String unit) {
+        long number = Long.parseLong(digits.replace(",", ""));
         return unit == null ? number : number * AMOUNT_UNITS.get(unit);
     }
 
@@ -201,7 +230,9 @@ public class LlmEnrichmentMerger {
         // 있으면 그 쌍을 쓰고, 없을 때만 LLM 쌍을 쓴다. 필드별로 섞으면 하한이 상한보다 큰 범위가 생길 수 있다.
         boolean hasRuleBasedRange = property.maxRateApplicableMinAmount() != null
                 || property.maxRateApplicableMaxAmount() != null;
-        boolean useLlmRange = isParking && !hasRuleBasedRange && isPlausibleLlmRange(property, enrichment, writtenAmounts);
+        MaxRateRange maxRateRange = isParking && !hasRuleBasedRange
+                ? maxRateRange(property, enrichment, writtenAmounts, content)
+                : new MaxRateRange(property.maxRateApplicableMinAmount(), property.maxRateApplicableMaxAmount());
         return property.toBuilder()
                 .minMonthlyLimit(isSaving ? firstNonNull(property.minMonthlyLimit(), enrichment.minMonthlyLimit()) : null)
                 .maxMonthlyLimit(isSaving ? firstNonNull(property.maxMonthlyLimit(), enrichment.maxMonthlyLimit()) : null)
@@ -210,12 +241,8 @@ public class LlmEnrichmentMerger {
                 .minDepositAmount(isDeposit
                         ? firstNonNull(property.minDepositAmount(), enrichment.minDepositAmount())
                         : isParking ? firstNonNull(property.minDepositAmount(), writtenMinimumDeposit(enrichment, content)) : null)
-                .maxRateApplicableMinAmount(useLlmRange
-                        ? enrichment.maxRateApplicableMinAmount()
-                        : property.maxRateApplicableMinAmount())
-                .maxRateApplicableMaxAmount(useLlmRange
-                        ? enrichment.maxRateApplicableMaxAmount()
-                        : property.maxRateApplicableMaxAmount())
+                .maxRateApplicableMinAmount(maxRateRange.min())
+                .maxRateApplicableMaxAmount(maxRateRange.max())
                 .minAge(firstNonNull(property.minAge(), enrichment.minAge()))
                 .maxAge(firstNonNull(property.maxAge(), enrichment.maxAge()))
                 .earnMaxAmt(firstNonNull(property.earnMaxAmt(), incomeMentioned ? enrichment.earnMaxAmt() : null))
