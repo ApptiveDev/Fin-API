@@ -40,7 +40,7 @@ public class GeminiEnrichmentSchema {
         properties.set("allowsMilitaryAgeExtension", booleanSchema("병역 이행 기간만큼 나이 연장 조건이 명시되어 있으면 true"));
         properties.set("militaryMaxAge", integerSchema("병역 연장 적용 후 최대 나이. 없으면 null"));
         properties.set("requiredKeywords", requiredKeywordsSchema());
-        properties.set("preferentialRates", preferentialRatesSchema());
+        properties.set("preferentialRates", preferentialRatesSchema(source));
         // 파킹통장 전용 필드는 KFB 스키마에만 둔다. FSS 스키마·프롬프트가 바뀌면 FSS 캐시가 무효가 된다.
         if (source == Source.KFB) {
             properties.set("maxRateApplicableMinAmount", integerSchema("최고금리가 적용되는 잔액 범위의 하한(원, 이 금액 초과). 하한이 없거나 금액 범위가 아니면 null"));
@@ -81,14 +81,16 @@ public class GeminiEnrichmentSchema {
         return schema;
     }
 
-    private ObjectNode preferentialRatesSchema() {
+    private ObjectNode preferentialRatesSchema(Source source) {
         ObjectNode schema = objectMapper.createObjectNode();
         schema.put("type", "array");
         schema.put("description", """
                 조건별 명시 가산 우대금리. 총합/최고우대금리만 있으면 빈 배열.
                 BANK_* 8개 키워드로 정확히 표현할 수 없지만 조건별 가산금리가 명시된 우대조건은 BANK_ETC로 매핑한다.
-                제외할 항목은 프롬프트의 규칙을 따른다.
-                """);
+                %s
+                """.formatted(source == Source.KFB
+                ? "단, 요구불평잔, 평균잔액, 예금/적금 보유, 특정 상품 만기/해지 고객, 추천/쿠폰/이벤트처럼 우대금리 조건으로 보기 어려운 항목은 여전히 제외한다."
+                : "제외할 항목은 프롬프트의 규칙을 따른다."));
 
         ObjectNode item = objectMapper.createObjectNode();
         item.put("type", "object");
@@ -110,10 +112,15 @@ public class GeminiEnrichmentSchema {
         properties.set("description", stringSchema("원문 근거 요약"));
         properties.set("minAge", integerSchema("나이 우대 최소 나이. BANK_AGE면 구간 하한을 반드시 채운다(상한만 있으면 null 가능). 그 외 키워드는 null"));
         properties.set("maxAge", integerSchema("나이 우대 최대 나이. BANK_AGE면 구간 상한을 반드시 채운다(하한만 있으면 null 가능). 그 외 키워드는 null"));
-        properties.set("minTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최소 개월 수(포함). 기간 구분이 없으면 null"));
-        properties.set("maxTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최대 개월 수(포함). 기간 구분이 없으면 null"));
+        // 파킹통장은 저축 기간이 없어 기간 필드를 두지 않는다.
+        if (source != Source.KFB) {
+            properties.set("minTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최소 개월 수(포함). 기간 구분이 없으면 null"));
+            properties.set("maxTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최대 개월 수(포함). 기간 구분이 없으면 null"));
+        }
         item.set("properties", properties);
-        item.set("required", array("keywordCode", "rate", "description", "minAge", "maxAge", "minTermMonths", "maxTermMonths"));
+        ArrayNode required = objectMapper.createArrayNode();
+        properties.propertyNames().forEach(required::add);
+        item.set("required", required);
         schema.set("items", item);
         return schema;
     }

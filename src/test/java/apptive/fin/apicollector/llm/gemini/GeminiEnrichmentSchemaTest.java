@@ -41,6 +41,16 @@ class GeminiEnrichmentSchemaTest {
                 .contains("maxRateApplicableMinAmount", "maxRateApplicableMaxAmount");
     }
 
+    // 파킹통장은 저축 기간이 없다. 기간 필드를 주면 조건 충족 기간을 채워 넣는다.
+    @Test
+    void build_addsPreferentialRateTermFieldsOnlyForFss() {
+        assertThat(values(schema.build(Source.FSS).at("/properties/preferentialRates/items/required")))
+                .contains("rate", "minTermMonths", "maxTermMonths");
+        assertThat(values(schema.build(Source.KFB).at("/properties/preferentialRates/items/required")))
+                .contains("rate")
+                .doesNotContain("minTermMonths", "maxTermMonths");
+    }
+
     @Test
     void build_keywordsEnumExcludesTermKeywords() {
         JsonNode keywordsEnum = schema.build(Source.FSS)
