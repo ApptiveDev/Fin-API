@@ -378,7 +378,7 @@ class GeminiResponseParserTest {
                 .containsExactly(KeywordValueEnum.STATUS_MILITARY);
         assertThat(result.preferentialRates())
                 .extracting(PreferentialRateDraft::keywordCode)
-                .containsExactly(KeywordValueEnum.BANK_CARD_USAGE);
+                .containsExactly(KeywordValueEnum.BANK_CARD_USAGE, KeywordValueEnum.BANK_ETC);
     }
 
     @Test
@@ -404,7 +404,7 @@ class GeminiResponseParserTest {
     }
 
     @Test
-    void dropsFittedPreferentialRateKeywordsWhenConditionDoesNotMatchKeywordMeaning() {
+    void reclassifiesMismatchedPreferentialRatesToBankEtcAndDropsDuplicates() {
         LlmProductEnrichment result = parser.parse(baseResponse()
                 .set("preferentialRates", objectMapper.createArrayNode()
                         .add(objectMapper.createObjectNode()
@@ -428,7 +428,7 @@ class GeminiResponseParserTest {
 
         assertThat(result.preferentialRates())
                 .extracting(PreferentialRateDraft::keywordCode)
-                .containsExactly(KeywordValueEnum.BANK_MARKETING);
+                .containsExactly(KeywordValueEnum.BANK_MARKETING, KeywordValueEnum.BANK_ETC);
     }
 
     @Test

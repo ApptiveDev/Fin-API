@@ -235,18 +235,25 @@ public class GeminiResponseParser {
         }
 
         List<PreferentialRateDraft> result = new ArrayList<>();
+        List<PreferentialRateDraft> mismatched = new ArrayList<>();
         for (JsonNode item : node) {
             KeywordValueEnum keyword = keyword(item, "keywordCode");
             BigDecimal rate = JsonNodes.decimal(item, "rate");
             Integer minAge = JsonNodes.integer(item, "minAge");
             Integer maxAge = JsonNodes.integer(item, "maxAge");
+            Integer minTermMonths = JsonNodes.integer(item, "minTermMonths");
+            Integer maxTermMonths = JsonNodes.integer(item, "maxTermMonths");
             String description = JsonNodes.text(item, "description");
             if (keyword == null || !keyword.isPreferentialRate() || rate == null || description == null) {
-                log.debug("Dropping invalid Gemini preferentialRates item. response={}", preview(item));
+                log.warn("Dropping invalid Gemini preferentialRates item. response={}", preview(item));
                 continue;
             }
             if (minAge != null && maxAge != null && maxAge < minAge) {
-                log.debug("Dropping Gemini preferentialRates item with invalid age range. response={}", preview(item));
+                log.warn("Dropping Gemini preferentialRates item with invalid age range. response={}", preview(item));
+                continue;
+            }
+            if (minTermMonths != null && maxTermMonths != null && maxTermMonths < minTermMonths) {
+                log.warn("Dropping Gemini preferentialRates item with invalid term range. response={}", preview(item));
                 continue;
             }
             // 나이 구간 없는 BANK_AGE는 백엔드가 나이 필터를 못 하므로 일반 기타(BANK_ETC)로 재분류(금리는 보존).
@@ -259,12 +266,20 @@ public class GeminiResponseParser {
                     .description(description)
                     .minAge(minAge)
                     .maxAge(maxAge)
+                    .minTermMonths(minTermMonths)
+                    .maxTermMonths(maxTermMonths)
                     .build();
-            if (!draft.matchesKeywordCondition()) {
-                log.debug("Dropping Gemini preferentialRates item with unsupported condition. response={}", preview(item));
+            (draft.matchesKeywordCondition() ? result : mismatched).add(draft);
+        }
+        // 키워드와 설명이 안 맞는 항목도 원문의 우대조건이므로 기타로 남긴다.
+        // 단, LLM이 같은 조건을 여러 키워드로 중복해서 낸 경우는 맞는 쪽만 남긴다.
+        for (PreferentialRateDraft draft : mismatched) {
+            if (result.stream().anyMatch(kept -> kept.description().equals(draft.description()))) {
+                log.warn("Dropping duplicated Gemini preferentialRates item. rate={}", draft);
                 continue;
             }
-            result.add(draft);
+            log.warn("Reclassifying Gemini preferentialRates item to BANK_ETC. rate={}", draft);
+            result.add(draft.toBuilder().keywordCode(KeywordValueEnum.BANK_ETC).build());
         }
         return List.copyOf(result);
     }

@@ -87,7 +87,7 @@ public class GeminiEnrichmentSchema {
         schema.put("description", """
                 조건별 명시 가산 우대금리. 총합/최고우대금리만 있으면 빈 배열.
                 BANK_* 8개 키워드로 정확히 표현할 수 없지만 조건별 가산금리가 명시된 우대조건은 BANK_ETC로 매핑한다.
-                단, 요구불평잔, 평균잔액, 예금/적금 보유, 특정 상품 만기/해지 고객, 추천/쿠폰/이벤트처럼 우대금리 조건으로 보기 어려운 항목은 여전히 제외한다.
+                제외할 항목은 프롬프트의 규칙을 따른다.
                 """);
 
         ObjectNode item = objectMapper.createObjectNode();
@@ -110,8 +110,10 @@ public class GeminiEnrichmentSchema {
         properties.set("description", stringSchema("원문 근거 요약"));
         properties.set("minAge", integerSchema("나이 우대 최소 나이. BANK_AGE면 구간 하한을 반드시 채운다(상한만 있으면 null 가능). 그 외 키워드는 null"));
         properties.set("maxAge", integerSchema("나이 우대 최대 나이. BANK_AGE면 구간 상한을 반드시 채운다(하한만 있으면 null 가능). 그 외 키워드는 null"));
+        properties.set("minTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최소 개월 수(포함). 기간 구분이 없으면 null"));
+        properties.set("maxTermMonths", integerSchema("이 우대가 특정 저축 기간에만 적용될 때 그 최대 개월 수(포함). 기간 구분이 없으면 null"));
         item.set("properties", properties);
-        item.set("required", array("keywordCode", "rate", "description", "minAge", "maxAge"));
+        item.set("required", array("keywordCode", "rate", "description", "minAge", "maxAge", "minTermMonths", "maxTermMonths"));
         schema.set("items", item);
         return schema;
     }

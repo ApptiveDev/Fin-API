@@ -244,7 +244,7 @@ public class LlmEnrichmentMerger {
                         property.requiredKeywords(),
                         filteredRequiredKeywords(enrichment.requiredKeywords(), eligibilityText)
                 ))
-                .preferentialRates(mergePreferentialRates(property.preferentialRates(), enrichmentRates))
+                .preferentialRates(mergePreferentialRates(property.preferentialRates(), enrichmentRates, property.saveTerm()))
                 .build();
     }
 
@@ -363,14 +363,18 @@ public class LlmEnrichmentMerger {
 
     private List<PreferentialRateDraft> mergePreferentialRates(
             List<PreferentialRateDraft> existing,
-            List<PreferentialRateDraft> enrichment
+            List<PreferentialRateDraft> enrichment,
+            Integer saveTerm
     ) {
         // LLM이 우대금리를 하나라도 제시하면 LLM 결과를 authoritative로 사용한다(규칙추출과 union하지 않음).
         // 규칙·LLM이 같은 조건을 다른 문자열/코드로 내놓아 중복·이중분류(예: 마케팅동의가 BANK_MARKETING과
         // BANK_ONLINE_JOIN 양쪽에)되던 문제를 원천 제거. LLM이 하나도 못 뽑았을 때만 규칙추출(existing)을
         // 폴백으로 유지해 max_rate 정합성 safety net을 남긴다.
         List<PreferentialRateDraft> source = enrichment.isEmpty() ? existing : enrichment;
-        return PreferentialRateReducer.reduce(source);
+        // 키워드당 최고금리 1건으로 줄이기 전에 기간을 걸러야 다른 기간의 높은 금리가 남지 않는다.
+        return PreferentialRateReducer.reduce(source.stream()
+                .filter(rate -> rate.appliesToTerm(saveTerm))
+                .toList());
     }
 
     private <T> T firstNonNull(T existing, T enrichment) {

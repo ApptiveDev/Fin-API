@@ -1,5 +1,7 @@
 package apptive.fin.apicollector.normalize.extractor;
 
+import java.util.regex.Pattern;
+
 /**
  * 우대금리 설명 문구가 개별 조건이 아니라 "총합/상한 요약"인지 판정하는 공용 헬퍼.
  * 규칙추출({@link FssPreferentialRateExtractor})과 LLM 결과 파서(GeminiResponseParser)가 함께 사용해,
@@ -8,7 +10,14 @@ package apptive.fin.apicollector.normalize.extractor;
  */
 public final class PreferentialRatePhrases {
 
+    private static final Pattern AFTER_MATURITY = Pattern.compile("만기\\s*(경과\\s*)?후");
+
     private PreferentialRatePhrases() {
+    }
+
+    // "만기 후 3개월 초과 연 0.10%"처럼 만기 뒤에 붙는 이자율이면 true. 우대금리가 아니다.
+    public static boolean isAfterMaturity(String text) {
+        return text != null && AFTER_MATURITY.matcher(text).find();
     }
 
     // 총합/상한 요약 표현이면 true. 개별 조건을 명시한 문구는 false.

@@ -4,6 +4,7 @@ import apptive.fin.apicollector.product.KeywordValueEnum;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,12 +26,51 @@ class PreferentialRateDraftTest {
     }
 
     @Test
-    void bankEtc_isRejectedWhenDescriptionClearlyMatchesModeledKeyword() {
-        // 급여이체는 BANK_SALARY_TRANSFER로 분류돼야 하므로 ETC로 인정하지 않음(LLM 오분류 방지)
-        assertThat(draft(KeywordValueEnum.BANK_ETC, "급여 이체 고객 우대").matchesKeywordCondition())
-                .isFalse();
-        assertThat(draft(KeywordValueEnum.BANK_ETC, "신용카드 결제실적 우대").matchesKeywordCondition())
-                .isFalse();
+    void bankEtc_isAcceptedEvenWhenDescriptionLooksLikeModeledKeyword() {
+        // 버리면 우대조건이 통째로 사라진다. 기타는 달성 가능 금리에 더해지지 않아 남겨도 안전하다.
+        assertThat(draft(KeywordValueEnum.BANK_ETC, "자동이체로 3회 이상 납입하고 목표금액 달성").matchesKeywordCondition())
+                .isTrue();
+    }
+
+    @Test
+    void onlineJoin_acceptsVariousChannelWordings() {
+        for (String description : List.of(
+                "해당 상품을 인터넷/모바일뱅킹을 통해 가입",
+                "인터넷(스마트)뱅킹 또는 올원뱅크로 가입",
+                "비대면채널 신규시",
+                "이벤트금리(비대면금리) 12개월")) {
+            assertThat(draft(KeywordValueEnum.BANK_ONLINE_JOIN, description).matchesKeywordCondition()).as(description).isTrue();
+        }
+    }
+
+    @Test
+    void onlineJoin_rejectsConditionsThatOnlyMentionChannel() {
+        for (String description : List.of(
+                "비대면 채널 이체 실적",
+                "모바일뱅킹 금융정보 및 혜택알림 동의 우대이율",
+                "스마트폰뱅킹의 상품알리기")) {
+            assertThat(draft(KeywordValueEnum.BANK_ONLINE_JOIN, description).matchesKeywordCondition()).as(description).isFalse();
+        }
+    }
+
+    @Test
+    void redeposit_ignoresRedepositDateWording() {
+        assertThat(draft(KeywordValueEnum.BANK_REDEPOSIT, "재예치고객").matchesKeywordCondition()).isTrue();
+        assertThat(draft(KeywordValueEnum.BANK_REDEPOSIT, "가입일(재예치일)로부터 3개월 이내 주택청약종합저축 보유")
+                .matchesKeywordCondition()).isFalse();
+    }
+
+    @Test
+    void appliesToTerm_treatsBoundsAsInclusiveAndNullAsOpen() {
+        PreferentialRateDraft upToYear = draft(KeywordValueEnum.BANK_ETC, "6~12개월").toBuilder()
+                .minTermMonths(6).maxTermMonths(12).build();
+
+        assertThat(upToYear.appliesToTerm(3)).isFalse();
+        assertThat(upToYear.appliesToTerm(6)).isTrue();
+        assertThat(upToYear.appliesToTerm(12)).isTrue();
+        assertThat(upToYear.appliesToTerm(24)).isFalse();
+        assertThat(upToYear.appliesToTerm(null)).isTrue();
+        assertThat(draft(KeywordValueEnum.BANK_ETC, "기간 무관").appliesToTerm(24)).isTrue();
     }
 
     @Test

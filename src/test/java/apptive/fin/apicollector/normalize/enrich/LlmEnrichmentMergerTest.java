@@ -71,6 +71,32 @@ class LlmEnrichmentMergerTest {
     }
 
     @Test
+    void appliesPreferentialRatesOnlyToMatchingTerm() {
+        // The든든예금: "3개월 0.80% / 6, 9개월 0.90% / 12개월 1.15%"
+        ProductDraft base = draft(ProductType.DEPOSIT, null);
+        ProductPropertyDraft property = base.properties().getFirst();
+        ProductDraft draft = base.toBuilder()
+                .properties(List.of(
+                        property.toBuilder().saveTerm(3).build(),
+                        property.toBuilder().saveTerm(12).build(),
+                        property.toBuilder().saveTerm(24)
+                                .preferentialRates(List.of(rate(KeywordValueEnum.BANK_ETC, "9.99", "규칙 추출"))).build()))
+                .build();
+
+        ProductDraft result = merger.merge(draft, enrichmentWithRates(
+                rate(KeywordValueEnum.BANK_ONLINE_JOIN, "0.80", "비대면금리").toBuilder().minTermMonths(3).maxTermMonths(3).build(),
+                rate(KeywordValueEnum.BANK_ONLINE_JOIN, "1.15", "비대면금리").toBuilder().minTermMonths(12).maxTermMonths(12).build()
+        ));
+
+        assertThat(result.properties().get(0).preferentialRates())
+                .extracting(PreferentialRateDraft::rate).containsExactly(new BigDecimal("0.80"));
+        assertThat(result.properties().get(1).preferentialRates())
+                .extracting(PreferentialRateDraft::rate).containsExactly(new BigDecimal("1.15"));
+        // LLM이 우대를 냈으면 해당 기간에 맞는 게 없어도 규칙 추출로 되돌아가지 않는다.
+        assertThat(result.properties().get(2).preferentialRates()).isEmpty();
+    }
+
+    @Test
     void parking_fillsMinDepositAmountAndMaxRateApplicableRangeFromLlm() {
         ProductDraft result = merger.merge(kfbDraft("1천만원 이하 1.50%, 1천만원 초과~1억원 이하 2.00% / 가입금액: 1만원 이상"),
                 enrichmentWithRange(10_000L, 10_000_000L, 100_000_000L));
