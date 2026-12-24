@@ -1,6 +1,7 @@
 package apptive.fin.apicollector.config;
 
 import apptive.fin.apicollector.batch.RawProductItemReader;
+import apptive.fin.apicollector.tasklet.AuditPreferentialRateTasklet;
 import apptive.fin.apicollector.tasklet.BankProductUrlTasklet;
 import apptive.fin.apicollector.tasklet.FailIfAnyStepFailedTasklet;
 import apptive.fin.apicollector.normalize.dto.ProductDraft;
@@ -99,7 +100,8 @@ public class FinancialProductSyncJobConfig {
             Step normalizeFssRawProductStep,
             Step deactivateMissingProductStep,
             Step bankProductUrlStep,
-            Step resolveProductDisplayNameStep
+            Step resolveProductDisplayNameStep,
+            Step auditPreferentialRateStep
     ) {
         return new FlowBuilder<Flow>("fssSyncFlow")
                 .start(fetchFssRawStep)
@@ -107,6 +109,7 @@ public class FinancialProductSyncJobConfig {
                 .next(deactivateMissingProductStep)
                 .next(bankProductUrlStep)
                 .next(resolveProductDisplayNameStep)
+                .next(auditPreferentialRateStep)
                 .build();
     }
 
@@ -154,6 +157,7 @@ public class FinancialProductSyncJobConfig {
             Step deactivateMissingProductStep,
             Step bankProductUrlStep,
             Step resolveProductDisplayNameStep,
+            Step auditPreferentialRateStep,
             Step failIfAnyStepFailedStep
     ) {
         // KFB는 외부 HTML 스크래핑이라 깨지기 쉽다. 실패해도 다른 소스는 끝까지 돌리고(KFB 비활성화는
@@ -170,6 +174,7 @@ public class FinancialProductSyncJobConfig {
                 .next(deactivateMissingProductStep)
                 .next(bankProductUrlStep)
                 .next(resolveProductDisplayNameStep)
+                .next(auditPreferentialRateStep)
                 .next(failIfAnyStepFailedStep)
                 .build();
     }
@@ -280,6 +285,17 @@ public class FinancialProductSyncJobConfig {
     ) {
         return new StepBuilder("resolveProductDisplayNameStep", jobRepository)
                 .tasklet(resolveProductDisplayNameTasklet, transactionManager)
+                .build();
+    }
+
+    @Bean
+    public Step auditPreferentialRateStep(
+            JobRepository jobRepository,
+            PlatformTransactionManager transactionManager,
+            AuditPreferentialRateTasklet auditPreferentialRateTasklet
+    ) {
+        return new StepBuilder("auditPreferentialRateStep", jobRepository)
+                .tasklet(auditPreferentialRateTasklet, transactionManager)
                 .build();
     }
 

@@ -56,6 +56,16 @@ class PreferentialRateReducerTest {
     }
 
     @Test
+    void reduce_dropsAfterMaturityRates() {
+        List<PreferentialRateDraft> result = PreferentialRateReducer.reduce(List.of(
+                rate(KeywordValueEnum.BANK_ETC, "0.1", "만기 후 3개월 초과 : 연 0.10%"),
+                rate(KeywordValueEnum.BANK_ETC, "0.2", "해양환경 퀴즈 미션 (만기시)")
+        ));
+
+        assertThat(result).extracting(d -> d.description()).containsExactly("해양환경 퀴즈 미션 (만기시)");
+    }
+
+    @Test
     void reduce_keepsBankAgePerAgeBracket_notCollapsedToHighest() {
         PreferentialRateDraft youth = PreferentialRateDraft.builder()
                 .keywordCode(KeywordValueEnum.BANK_AGE).rate(new BigDecimal("0.3"))

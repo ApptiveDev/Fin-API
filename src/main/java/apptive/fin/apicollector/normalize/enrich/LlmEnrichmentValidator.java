@@ -67,6 +67,8 @@ public class LlmEnrichmentValidator {
                     && preferentialRate.maxAge() < preferentialRate.minAge()) {
                 throw new IllegalArgumentException("preferentialRate maxAge is smaller than minAge");
             }
+            validateRange(preferentialRate.minTermMonths(), 0, 1200, "preferentialRate.minTermMonths");
+            validateRange(preferentialRate.maxTermMonths(), 0, 1200, "preferentialRate.maxTermMonths");
             if (!preferentialRate.matchesKeywordCondition()) {
                 throw new IllegalArgumentException("Unsupported LLM preferential condition: " + preferentialRate);
             }
