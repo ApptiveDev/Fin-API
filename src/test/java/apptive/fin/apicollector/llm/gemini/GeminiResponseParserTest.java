@@ -465,6 +465,38 @@ class GeminiResponseParserTest {
                 .containsExactly(KeywordValueEnum.BANK_AGE);
     }
 
+    @Test
+    void keepsTermBoundsAndDropsPreferentialRatesWithInvertedAgeOrTermRange() {
+        LlmProductEnrichment result = parser.parse(baseResponse()
+                .set("preferentialRates", objectMapper.createArrayNode()
+                        .add(objectMapper.createObjectNode()
+                                .put("keywordCode", "BANK_AGE")
+                                .put("rate", 0.3)
+                                .put("description", "나이 구간이 뒤집힌 우대")
+                                .put("minAge", 34)
+                                .put("maxAge", 19))
+                        .add(objectMapper.createObjectNode()
+                                .put("keywordCode", "BANK_ETC")
+                                .put("rate", 0.2)
+                                .put("description", "기간 구간이 뒤집힌 우대")
+                                .put("minTermMonths", 24)
+                                .put("maxTermMonths", 12))
+                        .add(objectMapper.createObjectNode()
+                                .put("keywordCode", "BANK_ETC")
+                                .put("rate", 0.1)
+                                .put("description", "12~24개월 가입 시 우대")
+                                .put("minTermMonths", 12)
+                                .put("maxTermMonths", 24))));
+
+        assertThat(result.preferentialRates())
+                .singleElement()
+                .satisfies(rate -> {
+                    assertThat(rate.description()).isEqualTo("12~24개월 가입 시 우대");
+                    assertThat(rate.minTermMonths()).isEqualTo(12);
+                    assertThat(rate.maxTermMonths()).isEqualTo(24);
+                });
+    }
+
     private tools.jackson.databind.node.ObjectNode baseResponse() {
         return objectMapper.createObjectNode()
                 .put("summaryContent", "summary")
