@@ -50,3 +50,13 @@ B1 캘린더 `calendarSyncJob`(정책상품 회차, 온통청년 청년정책). 
 - 서버 접속: GCP OIDC 인증 → IAP SSH 포트 포워딩으로 서버 Postgres(`127.0.0.1:5678`)에 붙는다. 서버 구성과 GCP 설정은 Fin-BE `docs/implementation/deployment.md`.
 - GitHub Environment(`dev`, `prod`): vars `GCP_PROJECT`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCE_INSTANCE`, `GCE_ZONE` / secrets `POSTGRES_PASSWORD`, `FSS_API_KEY`, `GEMINI_API_KEY`, `ONTONG_YOUTH_API_KEY`.
 - **순서 제약**: 엔티티가 새 컬럼을 쓰면 Fin-BE가 그 마이그레이션을 해당 환경에 먼저 배포해야 한다. 아니면 `ddl-auto: validate`에서 수집이 실패한다.
+
+## 코드 헬스 리포트 (`.github/workflows/code-health.yml`)
+
+Fin-BE `backend-code-health.yml`을 옮겨 온 정보 제공용 PR 봇이다(머지를 막지 않는다).
+JaCoCo 커버리지·PMD(`config/pmd/ruleset.xml`)·CPD 중복·Codelens Code Health를 PR 코멘트 하나로 달고,
+main push 때 `metrics.json`을 artifact로 남겨 다음 PR의 Base 열로 쓴다.
+
+- 로컬: `./gradlew codeHealthReports` (테스트가 Testcontainers를 쓰므로 Docker 필요). 리포트 생성기는 `tools/code_health_report.py`.
+- Fin-BE와 달리 단위·통합 테스트가 `test` 하나라 합산 리포트 대신 기본 `jacocoTestReport`를 쓴다.
+- `tools/`와 PMD 규칙은 Fin-BE 원본 복사본이다. 한쪽을 고치면 다른 쪽도 맞춘다.
