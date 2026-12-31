@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "수집 대상 환경"
+        description: "수집 대상 환경 (prod는 release 브랜치에서 실행)"
         type: choice
         options: [dev, prod]
         default: dev
@@ -30,9 +30,23 @@ jobs:
       environment: dev
       ref: main
 
+  # 예약 실행은 기본 브랜치(main)에서만 돈다. Environment prod는 release 실행만 받으므로
+  # 운영 수집은 release 브랜치 실행을 따로 띄운다. GITHUB_TOKEN으로 띄운 workflow_dispatch는 새 실행을 만든다.
+  dispatch-prod:
+    if: github.event_name == 'schedule' && vars.PROD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start prod run on release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref release -f environment=prod
+
   prod:
     # 운영 서버와 release 브랜치가 준비되면 레포 변수 PROD_ENABLED=true로 켠다.
-    if: vars.PROD_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.environment == 'prod')
+    # release가 아닌 브랜치에서 실행하면 Environment prod의 브랜치 제한에 막힌다.
+    if: vars.PROD_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.environment == 'prod'
     uses: ./.github/workflows/_collect.yml
     secrets: inherit
     permissions:
