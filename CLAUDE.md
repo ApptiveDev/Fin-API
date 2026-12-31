@@ -46,9 +46,10 @@ B1 캘린더 `calendarSyncJob`(정책상품 회차, 온통청년 청년정책). 
 - `collect.yml`: 상품 잡 다음에 캘린더 잡을 돌린다. 정책상품 회차는 상품 테이블의 상품에 붙어서 상품 수집 뒤라야 새 정책상품의 회차가 채워진다(예약 실행은 몇 시간씩 밀려 `calendar.yml`과의 순서를 일정에 맡길 수 없다). LLM API 비용 때문에 약 2주 간격(매월 2·16일 04:00 KST). 그 사이에는 Actions에서 수동 실행(`workflow_dispatch`). 정책상품을 추가했으면 수동 실행해야 회차까지 바로 들어간다.
 - `calendar.yml`(`calendar_only: true`): 캘린더 잡만 매일 05:17 KST. B2 알림 메일(09:00 KST) 전에 끝내야 한다. LLM·Chromium을 쓰지 않는다.
 - `main` → dev DB, `release` → 운영 DB. 운영은 레포 변수 `PROD_ENABLED=true`일 때만 돈다.
+- Environment `prod`는 `release` 브랜치 실행만 받는다. 예약 실행은 기본 브랜치(main)에서만 돌기 때문에, main의 예약 실행은 dev를 수집하고 `dispatch-prod` 잡이 같은 워크플로를 `release`에서 `environment=prod`로 다시 띄운다. 운영 수동 실행도 브랜치를 `release`로 골라야 한다.
 - 수집 전에 같은 브랜치로 `ci.yml`(테스트)을 돌리고, 통과해야 수집한다.
 - 서버 접속: GCP OIDC 인증 → IAP SSH 포트 포워딩으로 서버 Postgres(`127.0.0.1:5678`)에 붙는다. 서버 구성과 GCP 설정은 Fin-BE `docs/implementation/deployment.md`.
-- GitHub Environment(`dev`, `prod`): vars `GCP_PROJECT`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCE_INSTANCE`, `GCE_ZONE` / secrets `POSTGRES_PASSWORD`, `FSS_API_KEY`, `GEMINI_API_KEY`, `ONTONG_YOUTH_API_KEY`.
+- GitHub Environment(`dev`, `prod`): vars `GCP_PROJECT`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCE_INSTANCE`, `GCE_ZONE`, `POSTGRES_USER`(없으면 `user`, 운영은 수집 전용 계정 `fin_collector`) / secrets `POSTGRES_PASSWORD`, `FSS_API_KEY`, `GEMINI_API_KEY`, `ONTONG_YOUTH_API_KEY`.
 - **순서 제약**: 엔티티가 새 컬럼을 쓰면 Fin-BE가 그 마이그레이션을 해당 환경에 먼저 배포해야 한다. 아니면 `ddl-auto: validate`에서 수집이 실패한다.
 
 ## 코드 헬스 리포트 (`.github/workflows/code-health.yml`)

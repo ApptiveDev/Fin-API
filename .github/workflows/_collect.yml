@@ -92,7 +92,7 @@ jobs:
         if: ${{ !inputs.calendar_only }}
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/database
-          SPRING_DATASOURCE_USERNAME: user
+          SPRING_DATASOURCE_USERNAME: ${{ vars.POSTGRES_USER || 'user' }}
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           SPRING_BATCH_JOB_NAME: financialProductSyncJob
           FSS_API_KEY: ${{ secrets.FSS_API_KEY }}
@@ -107,7 +107,7 @@ jobs:
         if: ${{ !cancelled() && steps.tunnel.outcome == 'success' }}
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/database
-          SPRING_DATASOURCE_USERNAME: user
+          SPRING_DATASOURCE_USERNAME: ${{ vars.POSTGRES_USER || 'user' }}
           SPRING_DATASOURCE_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           SPRING_BATCH_JOB_NAME: calendarSyncJob
           ONTONG_YOUTH_API_KEY: ${{ secrets.ONTONG_YOUTH_API_KEY }}
